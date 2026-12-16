@@ -1,0 +1,61 @@
+services:
+  db:
+    image: mysql:8.0
+    container_name: mysql-db
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      - mysql_data:/var/lib/mysql
+    networks:
+      - wp-network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p$$MYSQL_ROOT_PASSWORD"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    # Aucun mapping "ports:" -> MySQL est strictement isolé sur le réseau interne
+
+  wordpress:
+    build: .
+    image: custom-wordpress:1.0
+    container_name: wordpress-app
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "3000:80"
+    env_file:
+      - .env
+    volumes:
+      - wp_data:/var/www/html
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+    networks:
+      - wp-network
+
+  phpmyadmin:
+    image: phpmyadmin:latest
+    container_name: phpmyadmin-app
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8081:80"
+    environment:
+      PMA_HOST: db
+      PMA_PORT: 3306
+    networks:
+      - wp-network
+
+volumes:
+  mysql_data:
+  wp_data:
+
+networks:
+  wp-network:
+    driver: bridge
